@@ -86,6 +86,7 @@ public final class SpookBot extends PvpBot {
         int generals = plugin.getConfig().getInt("bots.spook.army-generals", 5);
         int commanders = plugin.getConfig().getInt("bots.spook.army-commanders", 1);
         int total = privates + generals + commanders;
+        java.util.Set<String> usedNames = new java.util.HashSet<>();
         for (int i = 0; i < total; i++) {
             double ang = i * (Math.PI * 2 / Math.max(1, total));
             double r = 3.0 + (i % 2) * 2.0;
@@ -93,13 +94,13 @@ public final class SpookBot extends PvpBot {
             PvpBot b = null;
             try {
                 if (i < privates) {
-                    b = new SoldierBot(plugin, manager, new BotType("army-private", "NULL Soldier", "", 0, null),
+                    b = new SoldierBot(plugin, manager, new BotType("army-private", NameGen.randomNick(random, 15, usedNames), manager.nullSkin(), 0, null),
                             summoner, SoldierBot.Tier.PRIVATE);
                 } else if (i < privates + generals) {
-                    b = new SoldierBot(plugin, manager, new BotType("army-general", "NULL General", "", 0, null),
+                    b = new SoldierBot(plugin, manager, new BotType("army-general", NameGen.randomNick(random, 15, usedNames), manager.nullSkin(), 0, null),
                             summoner, SoldierBot.Tier.GENERAL);
                 } else {
-                    b = new CommanderBot(plugin, manager, new BotType("army-commander", "NULL Commander", "", 0, null),
+                    b = new CommanderBot(plugin, manager, new BotType("army-commander", "_______", manager.nullSkin(), 0, null),
                             summoner);
                 }
                 b.spawn(pos, false);

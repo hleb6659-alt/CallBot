@@ -23,7 +23,7 @@ import java.util.UUID;
 
 public final class SoldierBot extends PvpBot {
 
-    public enum Tier { PRIVATE, GENERAL }
+    public enum Tier { PRIVATE, GENERAL, CLOWN }
 
     private final ItemStack shield;
     private int shieldDisabled;
@@ -31,8 +31,9 @@ public final class SoldierBot extends PvpBot {
     public SoldierBot(CallBotPlugin plugin, BotManager manager, BotType type, UUID summoner, Tier tier) {
         super(plugin, manager, type, summoner);
         boolean priv = tier == Tier.PRIVATE;
-        int prot = priv ? 2 : 3;
-        int sharp = priv ? 2 : 3;
+        boolean weak = tier != Tier.GENERAL;
+        int prot = weak ? 2 : 3;
+        int sharp = weak ? 2 : 3;
         TrimMaterial trim = priv ? TrimMaterial.NETHERITE : TrimMaterial.REDSTONE;
 
         helmet = armor(Material.NETHERITE_HELMET, prot, trim);
@@ -46,11 +47,11 @@ public final class SoldierBot extends PvpBot {
         weapon = sword;
         meleeDamage = 8.0 + 0.5 * sharp + 0.5;
 
-        gapples = priv ? 10 : 20;
+        gapples = weak ? 10 : 20;
         eapples = 0;
         pearls = 0;
         totemsLeft = 0;
-        shield = priv ? bannerShield() : null;
+        shield = priv ? bannerShield() : (tier == Tier.CLOWN ? whiteShield() : null);
     }
 
     private static ItemStack armor(Material material, int prot, TrimMaterial trim) {
@@ -61,6 +62,19 @@ public final class SoldierBot extends PvpBot {
             meta.setTrim(new ArmorTrim(trim, TrimPattern.SENTRY));
         });
         return it;
+    }
+
+    private static ItemStack whiteShield() {
+        ItemStack sh = new ItemStack(Material.SHIELD);
+        try {
+            sh.editMeta(BlockStateMeta.class, m -> {
+                Banner banner = (Banner) m.getBlockState();
+                banner.setBaseColor(DyeColor.WHITE);
+                m.setBlockState(banner);
+            });
+        } catch (Throwable ignored) {
+        }
+        return sh;
     }
 
     private static ItemStack bannerShield() {

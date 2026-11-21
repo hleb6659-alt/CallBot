@@ -6,6 +6,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class CallBotPlugin extends JavaPlugin {
 
     private HornItem horn;
+    private BanishItem banish;
     private BotManager bots;
     private NullTotems totems;
 
@@ -17,16 +18,17 @@ public final class CallBotPlugin extends JavaPlugin {
             reloadConfig();
         }
         horn = new HornItem(this);
+        banish = new BanishItem(this);
         totems = new NullTotems(this);
         getServer().getPluginManager().registerEvents(totems, this);
         totems.start();
         bots = new BotManager(this);
         getServer().getPluginManager().registerEvents(bots, this);
-        getServer().getPluginManager().registerEvents(new HornListener(this, horn, bots), this);
+        getServer().getPluginManager().registerEvents(new HornListener(this, horn, banish, bots), this);
 
         PluginCommand cmd = getCommand("callhorn");
         if (cmd != null) {
-            CallCommand handler = new CallCommand(horn, bots);
+            CallCommand handler = new CallCommand(horn, banish, bots);
             cmd.setExecutor(handler);
             cmd.setTabCompleter(handler);
         }

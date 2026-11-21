@@ -91,6 +91,9 @@ bots:
     army-privates: 6
     army-generals: 5
     army-commanders: 1
+    army-skin: ""
+    army-skin-value: ""
+    army-skin-signature: ""
   lettuce:
     enabled: true
     name: lettuceK

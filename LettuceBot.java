@@ -12,6 +12,10 @@ import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.WindCharge;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ArmorMeta;
+import org.bukkit.inventory.meta.trim.ArmorTrim;
+import org.bukkit.inventory.meta.trim.TrimMaterial;
+import org.bukkit.inventory.meta.trim.TrimPattern;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
@@ -61,7 +65,10 @@ public final class LettuceBot extends PvpBot {
     private static ItemStack armor(Material material) {
         ItemStack it = new ItemStack(material);
         it.addUnsafeEnchantment(Enchantment.PROTECTION, 4);
-        it.editMeta(meta -> meta.setUnbreakable(true));
+        it.editMeta(ArmorMeta.class, meta -> {
+            meta.setUnbreakable(true);
+            meta.setTrim(new ArmorTrim(TrimMaterial.EMERALD, TrimPattern.COAST));
+        });
         return it;
     }
 
@@ -75,13 +82,14 @@ public final class LettuceBot extends PvpBot {
 
     private void spawnArmy(Location center) {
         int total = plugin.getConfig().getInt("bots.lettuce.army-size", 15);
+        java.util.Set<String> usedNames = new java.util.HashSet<>();
         for (int i = 0; i < total; i++) {
             double ang = i * (Math.PI * 2 / Math.max(1, total)) * 3;
             double r = 3.0 + (i % 3) * 2.0;
             Location pos = groundAt(center.clone().add(Math.cos(ang) * r, 0, Math.sin(ang) * r));
             PvpBot b = null;
             try {
-                b = new SunSoldierBot(plugin, manager, new BotType("army-sun", "Sun Soldier", "", 0, null), summoner);
+                b = new SunSoldierBot(plugin, manager, new BotType("army-sun", NameGen.realistic(random, usedNames), "", 0, null), summoner);
                 b.spawn(pos, false);
                 if (b.isAlive()) {
                     manager.register(b);

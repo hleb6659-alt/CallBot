@@ -11,9 +11,18 @@ import org.bukkit.entity.WindCharge;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.DyeColor;
+import org.bukkit.block.Banner;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.ArmorMeta;
+import org.bukkit.inventory.meta.trim.ArmorTrim;
+import org.bukkit.inventory.meta.trim.TrimMaterial;
+import org.bukkit.inventory.meta.trim.TrimPattern;
 import org.bukkit.util.Vector;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 public final class ClownPierceBot extends PvpBot {
@@ -24,6 +33,8 @@ public final class ClownPierceBot extends PvpBot {
     private int windCharges, hopTimer, hopT, shieldDisabled, axeTicks;
     private boolean hopping;
     private double peakY;
+    private Location portalInside;
+    private final Set<String> usedNames = new HashSet<>();
 
     public ClownPierceBot(CallBotPlugin plugin, BotManager manager, BotType type, UUID summoner) {
         super(plugin, manager, type, summoner);
@@ -56,6 +67,14 @@ public final class ClownPierceBot extends PvpBot {
 
         ItemStack sh = new ItemStack(Material.SHIELD);
         sh.addUnsafeEnchantment(Enchantment.UNBREAKING, 3);
+        try {
+            sh.editMeta(BlockStateMeta.class, m -> {
+                Banner banner = (Banner) m.getBlockState();
+                banner.setBaseColor(DyeColor.BLACK);
+                m.setBlockState(banner);
+            });
+        } catch (Throwable ignored) {
+        }
         shield = sh;
     }
 
@@ -66,7 +85,10 @@ public final class ClownPierceBot extends PvpBot {
     private static ItemStack armor(Material material) {
         ItemStack it = new ItemStack(material);
         it.addUnsafeEnchantment(Enchantment.PROTECTION, 4);
-        it.editMeta(meta -> meta.setUnbreakable(true));
+        it.editMeta(ArmorMeta.class, meta -> {
+            meta.setUnbreakable(true);
+            meta.setTrim(new ArmorTrim(TrimMaterial.REDSTONE, TrimPattern.SILENCE));
+        });
         return it;
     }
 
@@ -79,11 +101,55 @@ public final class ClownPierceBot extends PvpBot {
             Location inside = manager.openPortal(owner, life);
             if (inside != null) {
                 at = inside;
+                portalInside = inside;
             }
         }
         super.spawn(at, false);
         if (isAlive()) {
             entity.setPortalCooldown(400);
+            if (portalInside != null) {
+                for (int i = 0; i < 6; i++) {
+                    Bukkit.getScheduler().runTaskLater(plugin, this::wave, 60L + 20L * i);
+                }
+            }
+        }
+    }
+
+    private void wave() {
+        if (!isAlive() || portalInside == null) {
+            return;
+        }
+        Vector fwd = portalInside.getDirection().setY(0);
+        if (fwd.lengthSquared() < 1e-4) {
+            fwd = new Vector(0, 0, 1);
+        }
+        fwd.normalize();
+        Vector lat = new Vector(-fwd.getZ(), 0, fwd.getX());
+        for (int k = -1; k <= 1; k += 2) {
+            spawnSoldier(portalInside.clone().add(lat.clone().multiply(0.6 * k)));
+        }
+    }
+
+    private void spawnSoldier(Location at) {
+        PvpBot s = null;
+        try {
+            BotType t = new BotType("army-clown", NameGen.realistic(random, usedNames),
+                    manager.randomPoolSkin(random), 0, null);
+            s = new SoldierBot(plugin, manager, t, summoner, SoldierBot.Tier.CLOWN);
+            s.spawn(at, false);
+            if (s.isAlive()) {
+                s.entity.setPortalCooldown(400);
+                manager.register(s);
+            }
+        } catch (Throwable ex) {
+            plugin.getLogger().severe("Не удалось создать бойца ClownPierce: " + ex);
+            ex.printStackTrace();
+            if (s != null) {
+                try {
+                    s.dispose();
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 

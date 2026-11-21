@@ -82,14 +82,14 @@ public final class NullTotems implements Listener {
             if (has(p, nullKey)) {
                 holders.add(p.getUniqueId());
             } else if (holders.remove(p.getUniqueId())) {
-                punish();
+                punish(p.getUniqueId());
             }
         }
     }
 
-    private void punish() {
+    private void punish(UUID loser) {
         for (Player q : Bukkit.getOnlinePlayers()) {
-            if (has(q, lockKey)) {
+            if (!q.getUniqueId().equals(loser) && has(q, lockKey)) {
                 World w = q.getWorld();
                 Location l = q.getLocation();
                 l.setY(w.getMinHeight() - 100);

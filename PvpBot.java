@@ -2,6 +2,7 @@ package me.prime.callbot;
 
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
@@ -53,6 +54,12 @@ public abstract class PvpBot {
     protected int gapples, eapples, pearls, totemsLeft, pearlCd, strikeTicks, critWait;
     protected boolean offhandTotem;
     private boolean eatingEnchanted;
+
+    private static final int TEMP_TICKS = 300;
+    private boolean joined;
+    private int trapTicks, trapCd, pillarT;
+    private Location trapLast;
+    private Block pillarBase;
 
     private final List<Vector> path = new ArrayList<>();
     private int repathCd, stuckTicks, pathHold;
@@ -166,10 +173,19 @@ public abstract class PvpBot {
         stagger = 6;
     }
 
+    public void announceJoin() {
+        joined = true;
+        Bukkit.broadcast(Component.text(type.name() + " joined the game", NamedTextColor.YELLOW));
+    }
+
     public void dispose() {
         cleanup();
         if (entity != null && entity.isValid()) {
             entity.remove();
+        }
+        if (joined) {
+            joined = false;
+            Bukkit.broadcast(Component.text(type.name() + " left the game", NamedTextColor.YELLOW));
         }
     }
 
@@ -265,6 +281,10 @@ public abstract class PvpBot {
             dispose();
             return;
         }
+        if (trapCd > 0) {
+            trapCd--;
+        }
+        tickPillar();
         if (age % 10 == 1 || (target != null && !validTarget(target, summoner))) {
             retarget();
         }
@@ -649,6 +669,7 @@ public abstract class PvpBot {
             m.normalize();
         }
         m.multiply(eatTicks > 0 ? 0.18 : speed());
+        m.add(manager.separation(this));
         Vector v = entity.getVelocity();
         v.setX(m.getX()).setZ(m.getZ());
         if (entity.isOnGround() && (pathJump || blocked(m))) {
@@ -659,6 +680,11 @@ public abstract class PvpBot {
             v.setY(Math.max(v.getY(), 0.12));
         }
         entity.setVelocity(v);
+        if (f > 0 && dist > reach() + 0.5) {
+            watchTrap(dir, target.getLocation());
+        } else {
+            trapTicks = 0;
+        }
     }
 
     private void follow() {
@@ -695,7 +721,8 @@ public abstract class PvpBot {
         dir = heading(dir, owner);
         double sp = dist > 10 ? 0.34 : 0.26;
         Vector v = entity.getVelocity();
-        v.setX(dir.getX() * sp).setZ(dir.getZ() * sp);
+        Vector sepF = manager.separation(this);
+        v.setX(dir.getX() * sp + sepF.getX()).setZ(dir.getZ() * sp + sepF.getZ());
         if (entity.isOnGround() && (pathJump || blocked(dir))) {
             v.setY(0.42);
             pathJump = false;
@@ -704,6 +731,75 @@ public abstract class PvpBot {
             v.setY(Math.max(v.getY(), 0.12));
         }
         entity.setVelocity(v);
+        watchTrap(dir, ol);
+    }
+
+    private void watchTrap(Vector dir, Location goal) {
+        Location now = entity.getLocation();
+        if (trapLast != null && trapLast.getWorld() == now.getWorld()
+                && trapLast.distanceSquared(now) < 0.01 && entity.isOnGround()) {
+            trapTicks++;
+        } else {
+            trapTicks = 0;
+        }
+        trapLast = now;
+        if (trapTicks >= 40 && trapCd <= 0) {
+            escapeTrap(dir, goal);
+            trapTicks = 25;
+        }
+    }
+
+    private void escapeTrap(Vector dir, Location goal) {
+        if (dir.lengthSquared() < 1e-4) {
+            return;
+        }
+        Vector d = dir.clone().setY(0).normalize();
+        Location pos = entity.getLocation();
+        Block feet = pos.clone().add(d.clone().multiply(0.7)).getBlock();
+        Block head = feet.getRelative(BlockFace.UP);
+        boolean acted = false;
+        if (manager.breakable(feet)) {
+            manager.tempSet(feet, Material.AIR, TEMP_TICKS);
+            acted = true;
+        }
+        if (manager.breakable(head)) {
+            manager.tempSet(head, Material.AIR, TEMP_TICKS);
+            acted = true;
+        }
+        if (acted) {
+            entity.swingMainHand();
+            trapCd = 10;
+            return;
+        }
+        Block floor = feet.getRelative(BlockFace.DOWN);
+        if (feet.isPassable() && floor.isReplaceable() && !floor.isLiquid()) {
+            manager.tempSet(floor, Material.COBBLESTONE, TEMP_TICKS);
+            entity.swingMainHand();
+            trapCd = 10;
+            return;
+        }
+        if (goal.getY() > pos.getY() + 1.5 && entity.isOnGround() && pillarBase == null) {
+            pillarBase = pos.getBlock();
+            pillarT = 0;
+            Vector v = entity.getVelocity();
+            v.setY(0.42);
+            entity.setVelocity(v);
+            trapCd = 12;
+        }
+    }
+
+    private void tickPillar() {
+        if (pillarBase == null) {
+            return;
+        }
+        pillarT++;
+        if (entity.getLocation().getY() >= pillarBase.getY() + 1.05 && pillarBase.isPassable()) {
+            manager.tempSet(pillarBase, Material.COBBLESTONE, TEMP_TICKS);
+            entity.swingMainHand();
+            pillarBase = null;
+        } else if (pillarT > 20) {
+            pillarBase = null;
+        }
     }
 
     protected Vector heading(Vector direct) {
@@ -842,7 +938,8 @@ public abstract class PvpBot {
             return;
         }
         Vector v = entity.getVelocity();
-        v.setX(0).setZ(0);
+        Vector sep = manager.separation(this);
+        v.setX(sep.getX()).setZ(sep.getZ());
         entity.setVelocity(v);
     }
 

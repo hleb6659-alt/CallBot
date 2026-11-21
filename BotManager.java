@@ -23,6 +23,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -64,6 +65,8 @@ public final class BotManager implements Listener {
 
     private record Victim(int tick, UUID botId, String typeId) {}
 
+    private record TempBlock(Block block, BlockData old, int expire) {}
+
     private record PortalBlock(Block block, BlockData old) {}
 
     private record Portal(Location center, int expire, List<PortalBlock> blocks) {}
@@ -87,6 +90,8 @@ public final class BotManager implements Listener {
     private final YamlConfiguration skinCache;
     private final Set<String> loading = ConcurrentHashMap.newKeySet();
     private final List<Portal> portals = new ArrayList<>();
+    private final List<TempBlock> tempBlocks = new ArrayList<>();
+    private String nullSkin = "";
 
     public BotManager(CallBotPlugin plugin) {
         this.plugin = plugin;
@@ -104,6 +109,10 @@ public final class BotManager implements Listener {
         addType("clownpierce", "ClownPierce", ClownPierceBot::new);
         for (BotType t : types) {
             loadSkin(t, null, 0);
+        }
+        loadArmySkin();
+        for (String n : NameGen.SKIN_POOL) {
+            loadSkin(new BotType("pool", n, n, 0, null), null, 3);
         }
     }
 
@@ -289,6 +298,10 @@ public final class BotManager implements Listener {
             restore(p);
         }
         portals.clear();
+        for (TempBlock t : tempBlocks) {
+            t.block().setBlockData(t.old(), false);
+        }
+        tempBlocks.clear();
     }
 
     public int removeAll() {
@@ -302,6 +315,122 @@ public final class BotManager implements Listener {
 
     public void register(PvpBot bot) {
         bots.put(bot.id(), bot);
+        bot.announceJoin();
+    }
+
+    public String nullSkin() {
+        return nullSkin;
+    }
+
+    public String randomPoolSkin(Random r) {
+        List<String> loaded = new ArrayList<>();
+        for (String n : NameGen.SKIN_POOL) {
+            if (skins.containsKey(n.toLowerCase())) {
+                loaded.add(n);
+            }
+        }
+        List<String> src = loaded.isEmpty() ? List.of(NameGen.SKIN_POOL) : loaded;
+        return src.get(r.nextInt(src.size()));
+    }
+
+    private void loadArmySkin() {
+        ConfigurationSection s = plugin.getConfig().getConfigurationSection("bots.spook");
+        String value = s == null ? "" : s.getString("army-skin-value", "");
+        if (!value.isEmpty()) {
+            nullSkin = "callbot-null-army";
+            applySkin(nullSkin, value, s.getString("army-skin-signature", ""), null);
+            return;
+        }
+        String nick = s == null ? "" : s.getString("army-skin", "");
+        if (!nick.isEmpty()) {
+            nullSkin = nick;
+            loadSkin(new BotType("army-skin", nick, nick, 0, null), null, 0);
+        }
+    }
+
+    public Vector separation(PvpBot self) {
+        Vector out = new Vector(0, 0, 0);
+        Location a = self.location();
+        for (PvpBot o : bots.values()) {
+            if (o == self || !o.isAlive()) {
+                continue;
+            }
+            Location c = o.location();
+            if (c.getWorld() != a.getWorld() || Math.abs(c.getY() - a.getY()) > 1.5) {
+                continue;
+            }
+            double dx = a.getX() - c.getX();
+            double dz = a.getZ() - c.getZ();
+            double d2 = dx * dx + dz * dz;
+            if (d2 >= 0.81) {
+                continue;
+            }
+            double d = Math.sqrt(d2);
+            if (d < 1e-3) {
+                double ang = random.nextDouble() * Math.PI * 2;
+                dx = Math.cos(ang);
+                dz = Math.sin(ang);
+                d = 1.0;
+            }
+            double s = 0.12 * (1.0 - d / 0.9);
+            out.add(new Vector(dx / d * s, 0, dz / d * s));
+        }
+        return out;
+    }
+
+    public boolean breakable(Block b) {
+        Material m = b.getType();
+        if (m.isAir() || b.isLiquid() || !m.isSolid() || m.getHardness() < 0) {
+            return false;
+        }
+        return !(b.getState() instanceof TileState);
+    }
+
+    public void tempSet(Block b, Material m, int ticks) {
+        int expire = Bukkit.getCurrentTick() + ticks;
+        BlockData old = b.getBlockData();
+        for (int i = 0; i < tempBlocks.size(); i++) {
+            TempBlock t = tempBlocks.get(i);
+            if (t.block().equals(b)) {
+                old = t.old();
+                tempBlocks.remove(i);
+                break;
+            }
+        }
+        tempBlocks.add(new TempBlock(b, old, expire));
+        BlockData nd = m.createBlockData();
+        org.bukkit.Sound snd = m.isAir() ? b.getBlockData().getSoundGroup().getBreakSound()
+                : nd.getSoundGroup().getPlaceSound();
+        b.getWorld().playSound(b.getLocation(), snd, org.bukkit.SoundCategory.BLOCKS, 1f, 1f);
+        b.setBlockData(nd, false);
+    }
+
+    private boolean occupied(Block b) {
+        for (Entity e : b.getWorld().getNearbyEntities(b.getLocation().add(0.5, 0.5, 0.5), 0.6, 0.6, 0.6)) {
+            if (e instanceof LivingEntity) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void tickTempBlocks() {
+        if (tempBlocks.isEmpty()) {
+            return;
+        }
+        int now = Bukkit.getCurrentTick();
+        Iterator<TempBlock> it = tempBlocks.iterator();
+        while (it.hasNext()) {
+            TempBlock t = it.next();
+            if (now < t.expire()) {
+                continue;
+            }
+            if (!t.old().getMaterial().isAir() && occupied(t.block())) {
+                continue;
+            }
+            t.block().setBlockData(t.old(), false);
+            it.remove();
+        }
     }
 
     public int killAll() {
@@ -345,7 +474,7 @@ public final class BotManager implements Listener {
                 bot.spawn(spawn, false);
                 if (bot.isAlive()) {
                     bots.put(bot.id(), bot);
-                    Bukkit.broadcast(Component.text(type.name() + " joined the game", NamedTextColor.YELLOW));
+                    bot.announceJoin();
                     return;
                 }
             } catch (Throwable t) {
@@ -509,6 +638,7 @@ public final class BotManager implements Listener {
 
     private void tick() {
         tickPortals();
+        tickTempBlocks();
         for (PvpBot b : new ArrayList<>(bots.values())) {
             if (!b.isAlive()) {
                 bots.remove(b.id());
