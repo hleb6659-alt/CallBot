@@ -38,7 +38,7 @@ public abstract class PvpBot {
     protected final CallBotPlugin plugin;
     protected final BotManager manager;
     protected final BotType type;
-    protected final UUID summoner;
+    protected UUID summoner;
     protected final Random random = new Random();
 
     protected Mannequin entity;
@@ -137,6 +137,14 @@ public abstract class PvpBot {
         }
         GameMode gm = p.getGameMode();
         return gm == GameMode.SURVIVAL || gm == GameMode.ADVENTURE;
+    }
+
+    public void setOwner(UUID id) {
+        summoner = id;
+    }
+
+    public UUID owner() {
+        return summoner;
     }
 
     public UUID id() {
@@ -296,6 +304,10 @@ public abstract class PvpBot {
     }
 
     private void retarget() {
+        target = chooseTarget();
+    }
+
+    protected Player chooseTarget() {
         Location me = entity.getLocation();
         Player best = null;
         double bestD = Double.MAX_VALUE;
@@ -316,7 +328,7 @@ public abstract class PvpBot {
                 best = p;
             }
         }
-        target = best;
+        return best;
     }
 
     private void fly() {
@@ -687,7 +699,14 @@ public abstract class PvpBot {
         }
     }
 
+    protected boolean idleBehavior() {
+        return false;
+    }
+
     private void follow() {
+        if (idleBehavior()) {
+            return;
+        }
         Player owner = Bukkit.getPlayer(summoner);
         if (owner == null || !owner.isOnline() || owner.getWorld() != entity.getWorld()) {
             holdStill();
@@ -867,7 +886,7 @@ public abstract class PvpBot {
         return !feet.isPassable() && !feet.getRelative(BlockFace.UP).isPassable();
     }
 
-    private boolean blocked(Vector m) {
+    protected boolean blocked(Vector m) {
         if (m.lengthSquared() < 1e-4) {
             return false;
         }

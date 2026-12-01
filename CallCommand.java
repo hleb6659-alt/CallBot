@@ -18,9 +18,11 @@ public final class CallCommand implements CommandExecutor, TabCompleter {
 
     private final HornItem horn;
     private final BanishItem banish;
+    private final NullSystem nulls;
     private final BotManager bots;
 
-    public CallCommand(HornItem horn, BanishItem banish, BotManager bots) {
+    public CallCommand(HornItem horn, BanishItem banish, BotManager bots, NullSystem nulls) {
+        this.nulls = nulls;
         this.horn = horn;
         this.banish = banish;
         this.bots = bots;
@@ -29,7 +31,7 @@ public final class CallCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            msg(sender, "/callhorn give [игрок] | banisher [игрок] | kill | skins | clear", NamedTextColor.GRAY);
+            msg(sender, "/callhorn give [игрок] | banisher [игрок] | nulltotem [игрок] | kill | skins | clear", NamedTextColor.GRAY);
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -81,6 +83,26 @@ public final class CallCommand implements CommandExecutor, TabCompleter {
                 }
                 msg(sender, "Banisher выдан: " + target.getName(), NamedTextColor.YELLOW);
             }
+            case "nulltotem" -> {
+                if (!sender.hasPermission("callbot.give")) {
+                    msg(sender, "Нет прав", NamedTextColor.RED);
+                    return true;
+                }
+                Player target = null;
+                if (args.length > 1) {
+                    target = Bukkit.getPlayerExact(args[1]);
+                } else if (sender instanceof Player p) {
+                    target = p;
+                }
+                if (target == null) {
+                    msg(sender, "Игрок не найден", NamedTextColor.RED);
+                    return true;
+                }
+                for (ItemStack rest : target.getInventory().addItem(nulls.totem()).values()) {
+                    target.getWorld().dropItemNaturally(target.getLocation(), rest);
+                }
+                msg(sender, "Totem of NULL выдан: " + target.getName(), NamedTextColor.YELLOW);
+            }
             case "skins" -> {
                 if (!sender.hasPermission("callbot.clear")) {
                     msg(sender, "Нет прав", NamedTextColor.RED);
@@ -96,7 +118,7 @@ public final class CallCommand implements CommandExecutor, TabCompleter {
                 int n = bots.removeAll();
                 msg(sender, "Убрано ботов: " + n, NamedTextColor.YELLOW);
             }
-            default -> msg(sender, "/callhorn give [игрок] | banisher [игрок] | kill | skins | clear", NamedTextColor.GRAY);
+            default -> msg(sender, "/callhorn give [игрок] | banisher [игрок] | nulltotem [игрок] | kill | skins | clear", NamedTextColor.GRAY);
         }
         return true;
     }
@@ -105,7 +127,7 @@ public final class CallCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            for (String s : List.of("give", "banisher", "kill", "skins", "clear")) {
+            for (String s : List.of("give", "banisher", "nulltotem", "kill", "skins", "clear")) {
                 if (s.startsWith(args[0].toLowerCase(Locale.ROOT))) {
                     out.add(s);
                 }

@@ -41,6 +41,21 @@ final class NameGen {
         return "x" + r.nextInt(1000000);
     }
 
+    static String randomLetters(Random r, int len, Set<String> used) {
+        String letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        for (int attempt = 0; attempt < 50; attempt++) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < len; i++) {
+                sb.append(letters.charAt(r.nextInt(letters.length())));
+            }
+            String name = sb.toString();
+            if (used.add(name)) {
+                return name;
+            }
+        }
+        return "Nul" + r.nextInt(1000000);
+    }
+
     static String realistic(Random r, Set<String> used) {
         for (int attempt = 0; attempt < 60; attempt++) {
             String a = FIRST[r.nextInt(FIRST.length)];

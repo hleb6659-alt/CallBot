@@ -137,16 +137,6 @@ public final class SpookBot extends PvpBot {
     }
 
     @Override
-    public List<ItemStack> loot() {
-        List<ItemStack> out = new ArrayList<>();
-        out.add(plugin.totems().nullTotem());
-        for (int i = 0; i < 5; i++) {
-            out.add(plugin.totems().lockTotem());
-        }
-        return out;
-    }
-
-    @Override
     public void onTotemPop() {
         super.onTotemPop();
         for (PvpBot b : army) {

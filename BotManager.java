@@ -90,6 +90,7 @@ public final class BotManager implements Listener {
     private final YamlConfiguration skinCache;
     private final Set<String> loading = ConcurrentHashMap.newKeySet();
     private final List<Portal> portals = new ArrayList<>();
+    private final Map<Long, List<PvpBot>> grid = new HashMap<>();
     private final List<TempBlock> tempBlocks = new ArrayList<>();
     private String nullSkin = "";
 
@@ -107,6 +108,7 @@ public final class BotManager implements Listener {
         addType("spook", "SpokeIsHere", SpookBot::new);
         addType("lettuce", "lettuceK", LettuceBot::new);
         addType("clownpierce", "ClownPierce", ClownPierceBot::new);
+        addType("itzrealme", "ItzRealMe", ItzRealMeBot::new);
         for (BotType t : types) {
             loadSkin(t, null, 0);
         }
@@ -341,41 +343,91 @@ public final class BotManager implements Listener {
             applySkin(nullSkin, value, s.getString("army-skin-signature", ""), null);
             return;
         }
-        String nick = s == null ? "" : s.getString("army-skin", "");
-        if (!nick.isEmpty()) {
-            nullSkin = nick;
-            loadSkin(new BotType("army-skin", nick, nick, 0, null), null, 0);
+        String nick = s == null ? "___" : s.getString("army-skin", "___");
+        if (nick == null || nick.isBlank()) {
+            nick = "___";
+        }
+        nullSkin = nick;
+        loadSkin(new BotType("army-skin", nick, nick, 0, null), null, 0);
+    }
+
+    private long cell(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
+    }
+
+    private void buildGrid() {
+        grid.clear();
+        for (PvpBot bot : bots.values()) {
+            if (!bot.isAlive()) {
+                continue;
+            }
+            Location l = bot.location();
+            grid.computeIfAbsent(cell(l.getBlockX(), l.getBlockZ()), k -> new ArrayList<>()).add(bot);
         }
     }
 
     public Vector separation(PvpBot self) {
         Vector out = new Vector(0, 0, 0);
         Location a = self.location();
-        for (PvpBot o : bots.values()) {
-            if (o == self || !o.isAlive()) {
-                continue;
+        int cx = a.getBlockX();
+        int cz = a.getBlockZ();
+        for (int gx = -1; gx <= 1; gx++) {
+            for (int gz = -1; gz <= 1; gz++) {
+                List<PvpBot> list = grid.get(cell(cx + gx, cz + gz));
+                if (list == null) {
+                    continue;
+                }
+                for (PvpBot o : list) {
+                    if (o == self || !o.isAlive()) {
+                        continue;
+                    }
+                    Location c = o.location();
+                    if (c.getWorld() != a.getWorld() || Math.abs(c.getY() - a.getY()) > 1.5) {
+                        continue;
+                    }
+                    double dx = a.getX() - c.getX();
+                    double dz = a.getZ() - c.getZ();
+                    double d2 = dx * dx + dz * dz;
+                    if (d2 >= 0.81) {
+                        continue;
+                    }
+                    double d = Math.sqrt(d2);
+                    if (d < 1e-3) {
+                        double ang = random.nextDouble() * Math.PI * 2;
+                        dx = Math.cos(ang);
+                        dz = Math.sin(ang);
+                        d = 1.0;
+                    }
+                    double s = 0.12 * (1.0 - d / 0.9);
+                    out.add(new Vector(dx / d * s, 0, dz / d * s));
+                }
             }
-            Location c = o.location();
-            if (c.getWorld() != a.getWorld() || Math.abs(c.getY() - a.getY()) > 1.5) {
-                continue;
-            }
-            double dx = a.getX() - c.getX();
-            double dz = a.getZ() - c.getZ();
-            double d2 = dx * dx + dz * dz;
-            if (d2 >= 0.81) {
-                continue;
-            }
-            double d = Math.sqrt(d2);
-            if (d < 1e-3) {
-                double ang = random.nextDouble() * Math.PI * 2;
-                dx = Math.cos(ang);
-                dz = Math.sin(ang);
-                d = 1.0;
-            }
-            double s = 0.12 * (1.0 - d / 0.9);
-            out.add(new Vector(dx / d * s, 0, dz / d * s));
         }
         return out;
+    }
+
+    public void registerQuiet(PvpBot bot) {
+        bots.put(bot.id(), bot);
+    }
+
+    public List<NullBot> nulls(UUID owner) {
+        List<NullBot> out = new ArrayList<>();
+        for (PvpBot bot : bots.values()) {
+            if (bot instanceof NullBot nb && nb.isAlive() && owner.equals(nb.owner())) {
+                out.add(nb);
+            }
+        }
+        return out;
+    }
+
+    public int countNulls() {
+        int n = 0;
+        for (PvpBot bot : bots.values()) {
+            if (bot instanceof NullBot) {
+                n++;
+            }
+        }
+        return n;
     }
 
     public boolean breakable(Block b) {
@@ -637,6 +689,7 @@ public final class BotManager implements Listener {
     }
 
     private void tick() {
+        buildGrid();
         tickPortals();
         tickTempBlocks();
         for (PvpBot b : new ArrayList<>(bots.values())) {

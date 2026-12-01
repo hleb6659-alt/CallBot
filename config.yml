@@ -91,7 +91,7 @@ bots:
     army-privates: 6
     army-generals: 5
     army-commanders: 1
-    army-skin: ""
+    army-skin: "___"
     army-skin-value: ""
     army-skin-signature: ""
   lettuce:
@@ -115,3 +115,16 @@ bots:
     wind-charges: 128
     hop-seconds: 20
     portal-seconds: 10
+  null:
+    max-alive: 500
+    enemy-range: 100
+  itzrealme:
+    enabled: true
+    name: ItzRealMe
+    skin: ItzRealMe
+    chance: 50
+    gapples: 64
+    enchanted-gapples: 10
+    wind-charges: 64
+    reach: 3.0
+    event-seconds: 30
