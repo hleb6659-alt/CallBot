@@ -2,6 +2,7 @@ package me.prime.callbot;
 
 import org.bukkit.Bukkit;
 import org.bukkit.DyeColor;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -33,7 +34,7 @@ public final class NullBot extends PvpBot {
 
     private final ItemStack shield;
     private UUID banned, focus;
-    private boolean defend, cloaked, returning, shieldCycle;
+    private boolean defend, cloaked, returning, shieldCycle, aggressive;
     private int milkTicks, wanderT, hits, shieldDisabled, nextShield = 3;
     private int stripT = -1, dressT = -1;
     private Location signalSpot;
@@ -97,17 +98,27 @@ public final class NullBot extends PvpBot {
     public void cmdBan(UUID id) {
         banned = id;
         focus = null;
+        aggressive = false;
     }
 
     public void cmdDefend() {
         defend = true;
         banned = null;
+        aggressive = false;
+    }
+
+    public void cmdAggressive() {
+        aggressive = true;
+        banned = null;
+        focus = null;
+        defend = false;
     }
 
     public void cmdStop() {
         banned = null;
         focus = null;
         defend = false;
+        aggressive = false;
     }
 
     public void focusOn(UUID id) {
@@ -120,6 +131,23 @@ public final class NullBot extends PvpBot {
     protected Player chooseTarget() {
         if (cloaked) {
             return null;
+        }
+        if (aggressive) {
+            double range = plugin.getConfig().getDouble("bots.null.enemy-range", 100);
+            Player best = null;
+            double bestD = range * range;
+            for (Player p : entity.getWorld().getPlayers()) {
+                GameMode gm = p.getGameMode();
+                if (!p.isOnline() || p.isDead() || (gm != GameMode.SURVIVAL && gm != GameMode.ADVENTURE)) {
+                    continue;
+                }
+                double d = p.getLocation().distanceSquared(entity.getLocation());
+                if (d < bestD) {
+                    bestD = d;
+                    best = p;
+                }
+            }
+            return best;
         }
         Player t = null;
         if (banned != null) {

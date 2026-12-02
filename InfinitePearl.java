@@ -29,7 +29,7 @@ public final class InfinitePearl implements Listener {
         it.editMeta(m -> {
             m.displayName(Component.text("Infinite Ender Pearl", NamedTextColor.YELLOW)
                     .decoration(TextDecoration.ITALIC, false));
-            m.lore(List.of(Component.text("- By Prime", NamedTextColor.YELLOW)
+            m.lore(List.of(Component.text("~ By Prime", NamedTextColor.YELLOW)
                     .decoration(TextDecoration.ITALIC, false)));
             m.setEnchantmentGlintOverride(true);
             m.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);

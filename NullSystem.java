@@ -422,6 +422,10 @@ public final class NullSystem implements Listener {
             for (NullBot b : mine) {
                 b.cmdStop();
             }
+        } else if (low.equals("aggressive")) {
+            for (NullBot b : mine) {
+                b.cmdAggressive();
+            }
         } else if (low.equals("defend me")) {
             for (NullBot b : mine) {
                 b.cmdDefend();
